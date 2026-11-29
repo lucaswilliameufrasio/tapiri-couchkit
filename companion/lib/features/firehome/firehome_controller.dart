@@ -20,6 +20,8 @@ class FireHomeController extends ChangeNotifier {
   String status = '';
   int previewTick = 0;
   Timer? _debounce;
+  Future<void> _write = Future.value();
+  bool _disposed = false;
 
   FireHomeService get service => _service;
 
@@ -72,14 +74,27 @@ class FireHomeController extends ChangeNotifier {
 
   Future<void> _flush() async {
     try {
-      await _service.save(config);
+      final snapshot = config;
+      final write = _write.then((_) => _service.save(snapshot));
+      _write = write.catchError((Object _) {});
+      await write;
       status = 'Salvo';
       await Future<void>.delayed(const Duration(milliseconds: 700));
       previewTick++;
     } on AppException catch (e) {
       status = e.message;
     }
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  Future<void> applyProfile(Json layout) async {
+    _debounce?.cancel();
+    config = layout;
+    status = 'Aplicando perfil…';
     notifyListeners();
+    await _flush();
   }
 
   Future<String> uploadWallpaper(File file) async {
@@ -171,6 +186,7 @@ class FireHomeController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _debounce?.cancel();
     super.dispose();
   }

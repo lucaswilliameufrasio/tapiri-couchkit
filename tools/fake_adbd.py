@@ -145,7 +145,7 @@ def main():
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("127.0.0.1", port))
     server.listen()
-    print("fake adbd em", port, flush=True)
+    print("fake adbd em", server.getsockname()[1], flush=True)
     while True:
         conn, _ = server.accept()
         threading.Thread(target=handle, args=(conn,), daemon=True).start()

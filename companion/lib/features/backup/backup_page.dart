@@ -26,6 +26,25 @@ class BackupPage extends StatefulWidget {
 class _BackupPageState extends State<BackupPage> {
   bool _busy = false;
   RestoreReport? _report;
+  late Future<List<String>> _pending = widget.service.pendingNames();
+
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    final result = await guarded(context, widget.service.retryPending);
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _report = null;
+        _pending = widget.service.pendingNames();
+      });
+      if (result != null) {
+        showMessage(
+          context,
+          '${result.pushed.length} configuração(ões) reenviada(s).',
+        );
+      }
+    }
+  }
 
   Future<String?> _askPassword({required bool confirm}) {
     return showDialog<String>(
@@ -99,6 +118,7 @@ class _BackupPageState extends State<BackupPage> {
     setState(() {
       _busy = false;
       _report = report;
+      _pending = widget.service.pendingNames();
     });
     if (report != null) {
       await panelsController.load();
@@ -162,6 +182,21 @@ class _BackupPageState extends State<BackupPage> {
                 ],
               ),
             ),
+          ),
+          FutureBuilder<List<String>>(
+            future: _pending,
+            builder: (context, snapshot) {
+              final names = snapshot.data ?? [];
+              if (names.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return ListTile(
+                title: const Text('Reenviar configurações pendentes'),
+                subtitle: Text(names.join('\n')),
+                enabled: !_busy,
+                onTap: _retry,
+              );
+            },
           ),
           if (report != null) ...[
             const SectionTitle('Resultado'),

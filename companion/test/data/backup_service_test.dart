@@ -153,6 +153,36 @@ void main() {
     expect(report.pushed, isEmpty);
   });
 
+  test('reenvia pendência após reiniciar o serviço e recuperar a TV', () async {
+    final store = MemoryStore();
+    final endpoint = TvEndpoint(
+      kind: AppKind.firehome,
+      host: '127.0.0.6',
+      port: fire.server.port,
+      token: 'test-token',
+    );
+    await TvRepository(store).save(endpoint);
+    final file = await build(store).export('senha-teste');
+    await fire.server.close(force: true);
+    final restored = MemoryStore();
+    final report = await build(restored).restore(file, 'senha-teste');
+    expect(report.failed, hasLength(1));
+    expect(await build(restored).pendingNames(), hasLength(1));
+    await fire.start();
+    await TvRepository(restored).save(
+      TvEndpoint(
+        kind: endpoint.kind,
+        host: endpoint.host,
+        port: fire.server.port,
+        token: endpoint.token,
+      ),
+    );
+    fire.config = {};
+    expect((await build(restored).retryPending()).failed, isEmpty);
+    expect(fire.config['rows'], 3);
+    expect(await build(restored).pendingNames(), isEmpty);
+  });
+
   test('senha errada não restaura nada', () async {
     final a = MemoryStore();
     final file = await build(a).export('certa-certa');

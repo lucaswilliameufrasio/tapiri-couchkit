@@ -1,6 +1,6 @@
 # Couchkit Remote
 
-App companion (Flutter, Android e iOS) para os apps do tapiri-couchkit que rodam na TV: PhoneBro, StickHub, PhoneCast, StickClock e HomeCam.
+App companion (Flutter, Android e iOS) para os apps do tapiri-couchkit que rodam na TV: FireHome, PhoneBro, StickHub, PhoneCast, StickClock e HomeCam. Validação em iPhone físico pendente.
 
 ## Como funciona
 1. Na TV, abra um app e aperte MENU para ver o QR code (com `?k=token`).
@@ -10,6 +10,11 @@ App companion (Flutter, Android e iOS) para os apps do tapiri-couchkit que rodam
 Telas: navegador com touchpad e teclado (PhoneBro), apps/RAM/instalar APK (StickHub), enviar link/foto/vídeo e controlar a reprodução (PhoneCast), cidade e lista (StickClock) e endereço do go2rtc (HomeCam).
 
 ## Desenvolvimento
+- No Android, use **Compartilhar → Couchkit** para escolher uma TV pareada e enviar um link ao PhoneBro ou uma foto ao PhoneCast.
+- Em **FireHome → Perfis salvos neste celular**, salve o layout atual com um nome e toque em um perfil para aplicá-lo à mesma TV. Os perfis guardam a configuração; a imagem de papel de parede continua na TV.
+- Em **Backup e restauração**, as configurações não entregues ficam no cofre do celular. Ligue a TV e toque em **Reenviar configurações pendentes**.
+
+### Compilar e testar
 Flutter 3.47.8 via FVM (`.fvmrc`).
 ```
 fvm install            # uma vez

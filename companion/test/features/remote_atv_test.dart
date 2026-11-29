@@ -39,6 +39,8 @@ void main() {
       await remote.submitCode('ZZZZZZ');
       expect(remote.error, isNotNull);
       expect(remote.state, RemoteState.enterCode);
+      await remote.startPairing();
+      expect(remote.state, RemoteState.enterCode);
 
       await remote.submitCode(tv.codeFor(await service.identity()));
       expect(remote.state, RemoteState.ready);

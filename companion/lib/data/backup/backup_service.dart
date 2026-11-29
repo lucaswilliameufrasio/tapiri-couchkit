@@ -132,6 +132,43 @@ class BackupService {
       await _store.write(_atvKey, atv);
     }
 
+    final pending = await _pending();
+    for (final kind in [AppKind.homecam, AppKind.firehome]) {
+      final configs = payload[kind.name];
+      if (configs is Map<String, dynamic>) {
+        pending[kind.name] = {
+          ...?pending[kind.name] as Map<String, dynamic>?,
+          ...configs,
+        };
+      }
+    }
+    await _store.write('restore_pending', jsonEncode(pending));
+    final result = await retryPending();
+    return RestoreReport(
+      tvs: endpoints.map((e) => e.host).toSet().length,
+      panels: panels,
+      adbKey: hasKey,
+      pushed: result.pushed,
+      failed: result.failed,
+    );
+  }
+
+  Future<Map<String, dynamic>> _pending() async {
+    return jsonDecode(await _store.read('restore_pending') ?? '{}')
+        as Map<String, dynamic>;
+  }
+
+  Future<List<String>> pendingNames() async {
+    final pending = await _pending();
+    return [
+      for (final kind in pending.entries)
+        for (final host in (kind.value as Map).keys) '${kind.key} · $host',
+    ];
+  }
+
+  Future<({List<String> pushed, List<String> failed})> retryPending() async {
+    final payload = await _pending();
+    final endpoints = await _tvs.load();
     final pushed = <String>[];
     final failed = <String>[];
     Future<void> push(
@@ -144,7 +181,7 @@ class BackupService {
       if (configs is! Map) {
         return;
       }
-      for (final entry in configs.entries) {
+      for (final entry in configs.entries.toList()) {
         final host = '${entry.key}';
         final value = entry.value;
         TvEndpoint? endpoint;
@@ -160,10 +197,13 @@ class BackupService {
         }
         try {
           await send(endpoint, value);
-          pushed.add(name);
         } on Object {
           failed.add(name);
+          continue;
         }
+        configs.remove(host);
+        await _store.write('restore_pending', jsonEncode(payload));
+        pushed.add(name);
       }
     }
 
@@ -177,13 +217,7 @@ class BackupService {
       return _services.firehome(e).save(config);
     });
 
-    return RestoreReport(
-      tvs: endpoints.map((e) => e.host).toSet().length,
-      panels: panels,
-      adbKey: hasKey,
-      pushed: pushed,
-      failed: failed,
-    );
+    return (pushed: pushed, failed: failed);
   }
 
   List<Object?> _list(Object? raw) => raw is List ? raw : const [];

@@ -107,19 +107,28 @@ class RemoteController extends ChangeNotifier {
   /// Comeca o pareamento: a TV passa a mostrar um codigo de 6 caracteres.
   Future<void> startPairing() async {
     final service = _atvService;
-    if (service == null) {
+    if (service == null ||
+        _disposed ||
+        (state != RemoteState.needsPairing && state != RemoteState.enterCode)) {
       return;
     }
     error = null;
     state = RemoteState.connecting;
     _notify();
+    AtvPairing? opening;
     try {
       await _pairing?.close();
-      final pairing = await service.pairing();
-      await pairing.start(host);
-      _pairing = pairing;
+      _pairing = null;
+      opening = await service.pairing();
+      await opening.start(host);
+      if (_disposed) {
+        await opening.close();
+        return;
+      }
+      _pairing = opening;
       state = RemoteState.enterCode;
     } on AtvException catch (e) {
+      await opening?.close();
       error = e.message;
       state = RemoteState.needsPairing;
     }
@@ -129,20 +138,25 @@ class RemoteController extends ChangeNotifier {
   /// Confere o codigo da TV; se certo, conecta.
   Future<void> submitCode(String code) async {
     final pairing = _pairing;
-    if (pairing == null) {
+    if (pairing == null || state != RemoteState.enterCode) {
       return;
     }
     error = null;
+    state = RemoteState.connecting;
+    _notify();
     try {
       await pairing.finish(code);
     } on AtvException catch (e) {
       error = e.message;
+      state = RemoteState.enterCode;
       _notify();
       return;
     }
     await pairing.close();
     _pairing = null;
-    await connect();
+    if (!_disposed) {
+      await connect();
+    }
   }
 
   void press(RemoteKey key) {

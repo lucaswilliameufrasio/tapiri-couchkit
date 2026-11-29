@@ -439,6 +439,10 @@ class _CodeEntryState extends State<_CodeEntry> {
               onPressed: () => widget.controller.submitCode(_code.text),
               child: const Text('Confirmar'),
             ),
+            TextButton(
+              onPressed: widget.controller.startPairing,
+              child: const Text('Pedir outro código na TV'),
+            ),
           ],
         ),
       ),

@@ -1,5 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
+
+import '../fake_adb.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,26 +10,24 @@ import 'package:couchkit_remote/data/tv_adb.dart';
 import 'package:couchkit_remote/features/tune/tune_controller.dart';
 
 void main() {
-  const port = 45556;
+  late int port;
   late Process fake;
   late TuneController controller;
   final log = StringBuffer();
 
   setUpAll(() async {
-    fake = await Process.start('python3', [
-      '-u',
-      '../tools/fake_adbd.py',
-      '$port',
-    ]);
-    fake.stdout.transform(utf8.decoder).listen(log.write);
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+    (fake, port) = await startFakeAdb(log);
   });
 
   tearDownAll(() => fake.kill());
 
   setUp(() {
     log.clear();
-    controller = TuneController(TvAdb(MemoryStore(), port: port), '127.0.0.1');
+    controller = TuneController(
+      TvAdb(MemoryStore(), port: port),
+      '127.0.0.1',
+      store: MemoryStore(),
+    );
   });
 
   test('conectar mostra o modelo e passa pela aprovação', () async {
@@ -57,13 +56,14 @@ void main() {
     );
   });
 
-  test('desfazer usa a lista de volta', () async {
+  test('desfazer sem snapshot não ativa pacotes', () async {
     final profile = tuneProfiles.firstWhere((p) => p.id == 'debloat');
 
     await controller.run(profile, undo: true);
 
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    expect(log.toString(), contains('pm enable com.amazon.gamehub'));
+    expect(controller.state, TuneState.failed);
+    expect(log.toString(), isNot(contains('pm enable')));
     expect(log.toString(), isNot(contains('disable-user')));
   });
 

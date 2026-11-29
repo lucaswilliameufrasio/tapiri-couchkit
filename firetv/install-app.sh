@@ -14,5 +14,8 @@ for apk in "$@"; do
   if $A shell pm list packages "$pkg" | grep -q "package:$pkg\$"; then
     $A shell pm uninstall -k "$pkg" >/dev/null
   fi
-  echo "$pkg: $($A install "$apk" 2>&1 | tail -1)"
+  if ! $A install "$apk"; then
+    printf 'Falha ao instalar %s. Para reutilizar os dados retidos, instale um APK compatível de mesma assinatura: adb -s %q install %q\n' "$pkg" "$STICK" "$apk" >&2
+    exit 1
+  fi
 done

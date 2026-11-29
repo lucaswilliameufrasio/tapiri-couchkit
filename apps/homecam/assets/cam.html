@@ -17,17 +17,61 @@ button:active{transform:scale(.97)}button:focus-visible,input:focus-visible{outl
 ul{margin:8px 0 0;padding-left:20px;color:var(--fg)}
 </style></head><body>
 <h1>HomeCam</h1><p class="sub">Câmeras do go2rtc na TV.</p>
-<div class="card"><h2>GO2RTC</h2><label for="u">Endereço do servidor</label>
+<div class="card"><h2>GO2RTC</h2><label for="server">Servidor</label><select id="server"></select><label for="u">Endereço do servidor</label>
 <div class="row"><input id="u" type="url" inputmode="url" placeholder="http://192.168.0.10:1984" autocomplete="off"><button id="s">Salvar</button></div>
 <div id="msg" role="status"></div></div>
 <div class="card"><h2>CÂMERAS ENCONTRADAS</h2><ul id="l"><li>—</li></ul></div>
 <script>
 const K=new URLSearchParams(location.search).get('k')||sessionStorage.getItem('k')||'';try{sessionStorage.setItem('k',K)}catch(e){}
 const $=id=>document.getElementById(id);
-const api=p=>fetch('/api/'+p+(p.includes('?')?'&':'?')+'k='+K).then(r=>r.json());
-function show(r,first){if(first&&r.url)$('u').value=r.url;$('msg').textContent=r.ok?r.cams.length+' câmeras encontradas':(r.error||'');$('msg').className=r.ok?'':'err';
- $('l').innerHTML='';(r.cams.length?r.cams:['nenhuma']).forEach(c=>{const li=document.createElement('li');li.textContent=c;$('l').append(li)})}
-$('s').onclick=()=>{$('msg').textContent='Testando…';$('msg').className='';api('set?u='+encodeURIComponent($('u').value)).then(r=>show(r,false))};
+async function api(path, body) {
+ const response = await fetch('/api/'+path+'?k='+encodeURIComponent(K),
+   body === undefined ? {} : {method:'POST',body:JSON.stringify(body)});
+ if (!response.ok) throw new Error('A TV recusou a solicitação.');
+ return response.json();
+}
+let config, listing;
+function render() {
+ const id = $('server').value;
+ const server = config.servers.find(s=>s.id===id);
+ $('u').value = server ? server.url : '';
+ $('l').replaceChildren();
+ for (const cam of listing.cams.filter(c=>c.server===id && !c.direct)) {
+   const li = document.createElement('li');
+   const input = document.createElement('input');
+   input.value = cam.name;
+   input.setAttribute('aria-label','Apelido de '+cam.stream);
+   const button = document.createElement('button');
+   button.textContent = 'Salvar apelido';
+   input.maxLength = 40;
+   button.onclick = () => save('alias',{server:id,key:cam.key,name:input.value.trim()});
+   li.append(input,button); $('l').append(li);
+ }
+ const error=listing.errors.find(e=>e.server===id);
+ $('msg').textContent=error ? error.error : $('l').children.length+' câmeras encontradas';
+}
+async function load(id) {
+ config=await api('cfg');
+ listing=await api('cams');
+ $('server').replaceChildren();
+ for (const s of config.servers) $('server').add(new Option(s.name,s.id));
+ if (!config.servers.length) $('server').add(new Option('Primeiro servidor','s1'));
+ if (id) $('server').value=id;
+ render();
+}
+async function save(path,change) {
+ try {
+   const result=await api(path,change);
+   if (!result.ok) throw new Error(result.error);
+   await load(change.server);
+ } catch(e) { $('msg').textContent=e.message; }
+}
+$('server').onchange=render;
+$('s').onclick=()=>{
+ const id=$('server').value, url=$('u').value.trim();
+ if (!/^https?:\/\/[^/\s]+/i.test(url)) { $('msg').textContent='Informe um endereço HTTP ou HTTPS.'; return; }
+ save('server-url',{server:id,url});
+};
 $('u').onkeydown=e=>{if(e.key==='Enter')$('s').click()};
-api('get').then(r=>show(r,true));
+load().catch(e=>{$('msg').textContent=e.message;});
 </script></body></html>

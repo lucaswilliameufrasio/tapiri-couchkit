@@ -1,4 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:couchkit_remote/core/ui/describe_error.dart';
+import 'package:couchkit_remote/data/models/app_kind.dart';
+import 'package:couchkit_remote/data/models/tv_endpoint.dart';
+import 'package:couchkit_remote/data/tv_repository.dart';
 import 'package:provider/provider.dart';
 
 import 'package:couchkit_remote/core/di/injector.dart';
@@ -21,6 +28,103 @@ class ShellPage extends StatefulWidget {
 
 class _ShellPageState extends State<ShellPage> {
   int _index = 0;
+  static const _shares = MethodChannel('couchkit/share');
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid) {
+      _shares.setMethodCallHandler((_) => _takeShare());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takeShare());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isAndroid) {
+      _shares.setMethodCallHandler(null);
+    }
+    super.dispose();
+  }
+
+  Future<void> _takeShare() async {
+    if (!mounted) {
+      return;
+    }
+    File? image;
+    try {
+      final item = await _shares.invokeMapMethod<String, String>('take');
+      if (item == null || !mounted) {
+        return;
+      }
+      final path = item['path'];
+      final links = RegExp(
+        r'https?://[^\s]+',
+        caseSensitive: false,
+      ).allMatches(item['text'] ?? '');
+      final url = links.length == 1
+          ? Uri.tryParse(links.single.group(0)!)
+          : null;
+      if (path != null) {
+        image = File(path);
+      } else if (url == null ||
+          !['http', 'https'].contains(url.scheme) ||
+          url.host.isEmpty) {
+        showMessage(context, 'Compartilhe um link HTTP ou HTTPS.');
+        return;
+      }
+      final injector = context.read<Injector>();
+      final kind = image == null ? AppKind.phonebro : AppKind.phonecast;
+      final endpoints = await injector.get<TvRepository>().load();
+      if (!mounted) {
+        return;
+      }
+      final choices = endpoints.where((e) => e.kind == kind);
+      if (choices.isEmpty) {
+        showMessage(
+          context,
+          'Pareie o ${kind.label} com uma TV antes de compartilhar.',
+        );
+        return;
+      }
+      final target = await showDialog<TvEndpoint>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('Enviar para ${kind.label}'),
+          children: [
+            for (final e in choices)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, e),
+                child: Text(e.host),
+              ),
+          ],
+        ),
+      );
+      if (target == null || !mounted) {
+        return;
+      }
+      final services = injector.get<TvServiceFactory>();
+      var message = 'Link enviado.';
+      if (image != null) {
+        message = await services
+            .cast(target)
+            .sendFile(image, mimeType: item['type']);
+      } else {
+        await services.phonebro(target).navigate(url.toString());
+      }
+      if (mounted) {
+        showMessage(context, message);
+      }
+    } on Exception catch (e) {
+      if (mounted) {
+        showMessage(context, describeError(e));
+      }
+    } finally {
+      if (image != null && await image.exists()) {
+        await image.delete();
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

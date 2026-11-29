@@ -89,6 +89,22 @@ void main() {
     expect(controller.pins, ['a.one', 'b.two', 'c.three']);
   });
 
+  test(
+    'alternar perfis aplica cada layout, inclusive com edição pendente',
+    () async {
+      final sala = initialConfig();
+      final cameras = {
+        ...initialConfig(),
+        'pins': ['cam'],
+      };
+      controller.togglePin('b.two');
+      await controller.applyProfile(cameras);
+      await controller.applyProfile(sala);
+      final writes = tv.bodies.map((s) => jsonDecode(s)['pins']).toList();
+      expect(writes, [cameras['pins'], sala['pins']]);
+    },
+  );
+
   test('nome vazio remove o apelido', () {
     controller.rename('a.one', 'X');
     expect(controller.labelFor('a.one'), 'X');

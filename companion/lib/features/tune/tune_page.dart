@@ -30,6 +30,51 @@ class _TunePageState extends State<TunePage> {
     }
   }
 
+  Future<void> _apply(TuneProfile profile) async {
+    if (profile.id != 'debloat') {
+      await _controller.run(profile);
+      return;
+    }
+    final packages = await _controller.previewDebloat();
+    if (!mounted || packages.isEmpty) {
+      return;
+    }
+    final active = packages.entries.where((e) => e.value == 'Ativo');
+    final apply = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Prévia do debloat'),
+        content: SingleChildScrollView(
+          child: Text(
+            packages.entries.map((e) => '${e.value}: ${e.key}').join('\n'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Fechar'),
+          ),
+          FilledButton(
+            onPressed: active.isEmpty
+                ? null
+                : () => Navigator.pop(context, true),
+            child: Text('Desativar ${active.length}'),
+          ),
+        ],
+      ),
+    );
+    if (apply == true && mounted) {
+      await _controller.run(
+        TuneProfile(
+          id: profile.id,
+          title: profile.title,
+          description: profile.description,
+          apply: [for (final e in active) 'pm disable-user --user 0 ${e.key}'],
+        ),
+      );
+    }
+  }
+
   @override
   void dispose() {
     _controller
@@ -54,10 +99,11 @@ class _TunePageState extends State<TunePage> {
               enabled: !controller.busy,
               running: controller.runningId == profile.id,
               done: controller.lastDone == profile.id,
-              progress: controller.runningId == profile.id
+              progress:
+                  controller.runningId == profile.id && controller.total > 0
                   ? controller.done / controller.total
                   : null,
-              onApply: () => controller.run(profile),
+              onApply: () => _apply(profile),
               onUndo: () => controller.run(profile, undo: true),
             ),
             const SizedBox(height: 10),

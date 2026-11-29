@@ -15,6 +15,7 @@ class FireHomeService {
   FireHomeService(this._client);
 
   final TvClient _client;
+  String get host => _client.endpoint.host;
 
   Future<Json> config() => _client.getJson('/api/config');
 

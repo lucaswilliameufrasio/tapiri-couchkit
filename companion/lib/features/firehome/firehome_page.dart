@@ -3,7 +3,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'dart:io';
+import 'dart:convert';
 
+import 'package:couchkit_remote/core/di/injector.dart';
+import 'package:couchkit_remote/data/secure_storage_service.dart';
 import 'package:couchkit_remote/core/ui/describe_error.dart';
 import 'package:couchkit_remote/data/services/firehome_service.dart';
 import 'package:couchkit_remote/features/firehome/firehome_controller.dart';
@@ -99,6 +102,10 @@ class _FireHomeView extends StatelessWidget {
               children: [
                 _Preview(controller: c),
                 const _Section(
+                  title: 'Perfis salvos neste celular',
+                  child: _Profiles(),
+                ),
+                const _Section(
                   title: 'Aparência',
                   initiallyExpanded: true,
                   child: _Appearance(),
@@ -119,6 +126,86 @@ class _FireHomeView extends StatelessWidget {
                 const _Section(title: 'Avançado', child: _Advanced()),
               ],
             ),
+    );
+  }
+}
+
+class _Profiles extends StatefulWidget {
+  const _Profiles();
+  @override
+  State<_Profiles> createState() => _ProfilesState();
+}
+
+class _ProfilesState extends State<_Profiles> {
+  final name = TextEditingController();
+  late final store = context.read<Injector>().get<KeyValueStore>();
+  late final key =
+      'firehome_profiles_${context.read<FireHomeController>().service.host}';
+  late Future<Map<String, dynamic>> profiles = _read();
+
+  Future<Map<String, dynamic>> _read() async =>
+      jsonDecode(await store.read(key) ?? '{}') as Map<String, dynamic>;
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.read<FireHomeController>();
+    return FutureBuilder<Map<String, dynamic>>(
+      future: profiles,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Não foi possível ler os perfis.');
+        }
+        final saved = snapshot.data;
+        if (saved == null) {
+          return const LinearProgressIndicator();
+        }
+        return Column(
+          children: [
+            TextField(
+              controller: name,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                labelText: 'Nome do novo perfil',
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                final label = name.text.trim();
+                if (label.isEmpty || saved.containsKey(label)) {
+                  showMessage(context, 'Escolha um nome novo para o perfil.');
+                  return;
+                }
+                final written = await guarded(context, () async {
+                  await store.write(
+                    key,
+                    jsonEncode({...saved, label: controller.config}),
+                  );
+                  return true;
+                });
+                if (mounted && written == true) {
+                  name.clear();
+                  setState(() => profiles = _read());
+                }
+              },
+              child: const Text('Salvar layout atual'),
+            ),
+            for (final entry in saved.entries)
+              ListTile(
+                title: Text(entry.key),
+                trailing: const Icon(Icons.play_arrow),
+                onTap: () => controller.applyProfile(
+                  jsonDecode(jsonEncode(entry.value)) as Map<String, dynamic>,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

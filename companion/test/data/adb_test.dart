@@ -1,6 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import '../fake_adb.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -71,15 +72,12 @@ void main() {
   });
 
   group('contra o adbd falso (tools/fake_adbd.py)', () {
-    const port = 45555;
+    late int port;
     Process? fake;
     final log = StringBuffer();
 
     setUpAll(() async {
-      final script = File('../tools/fake_adbd.py');
-      fake = await Process.start('python3', ['-u', script.path, '$port']);
-      fake!.stdout.transform(utf8.decoder).listen(log.write);
-      await Future<void>.delayed(const Duration(milliseconds: 800));
+      (fake, port) = await startFakeAdb(log);
     });
 
     tearDownAll(() => fake?.kill());

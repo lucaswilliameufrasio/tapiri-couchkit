@@ -4,7 +4,7 @@ Apps e ferramentas para controlar a TV do sofá: launcher, navegador controlado 
 
 - `apps/` — apps da TV (genéricos). `companion/` — app Flutter (Android/iOS) que controla todos eles pelo celular. `firetv/` — scripts de otimização, **só para Fire OS**. `PLANO.md` — próximos passos.
 
-- `firetv/apply.sh [disable|enable]` — debloat reversível (`firetv/debloat-list.txt`) + animações 0.5x.
+- `firetv/apply.sh preview` mostra pacotes ativos, desativados e ausentes. `disable` aplica o debloat e as animações 0.5x; `enable` restaura o estado anterior salvo neste PC, por número de série da TV, em `${XDG_STATE_HOME:-~/.local/state}/couchkit/`. Sem registro (inclusive de versões antigas), não altera a TV.
 - `apps/build.sh phonebro|firehome` — compila sem Gradle (aapt2+javac+d8+apksigner) → `apps/out/*.apk`.
 - **PhoneBro**: navegador WebView; servidor HTTP na porta 8765, QR code na tela inicial (MENU mostra o QR). Cursor com D-pad, touchpad/teclado/URL/favoritos pelo celular.
 - **FireHome**: launcher próprio; abre no boot (+12s). Home do controle continua indo para o launcher da Amazon (pacote protegido, sem root). Totalmente personalizável pelo celular (ver seção abaixo).
@@ -23,14 +23,14 @@ Limite: em Android 10+ o sistema pode bloquear abrir o player com o app em segun
 Tela ambiente na TV: relógio grande, clima atual + 3 dias (Open-Meteo, sem chave; cidade definida pelo celular) e lista de notas/compras com checkbox. OK no controle mostra o QR; a página no celular (Android/iPhone) adiciona, marca, remove itens e muda a cidade. Porta automática a partir de 8900. Testado no emulador Android 16.
 
 ## HomeCam (`release/homecam.apk`)
-Câmeras na TV, configuradas pelo Couchkit (Início → HomeCam): **vários servidores go2rtc**, cada um com usuário e senha (autenticação básica), câmeras RTSP/RTMP/HTTP cadastradas no go2rtc escolhido (`PUT /api/streams`), câmeras RTSP abertas direto na TV pelo ExoPlayer (sem go2rtc; RTMP precisa do go2rtc), ordem, apelidos, ocultar e grade de 2 a 4 colunas. A configuração é um JSON (`/api/cfg`, com o token) guardado na TV. A página web do QR (MENU) segue editando só o primeiro servidor. Grade com snapshots (`/api/frame.jpeg`), tela cheia em HLS via ExoPlayer/media3 1.3.1 (`/api/stream.m3u8`, libs em `apps/lib/media3/`) com queda automática para "modo compatível" (snapshots a ~5 fps) se o vídeo não iniciar em 8 s ou der erro; OK alterna os modos, ◀ ▶ trocam de câmera, Voltar fecha. Lista de câmeras vem de `/api/streams`. Porta automática a partir de 8950.
+Câmeras na TV, configuradas pelo Couchkit (Início → HomeCam): **vários servidores go2rtc**, cada um com usuário e senha (autenticação básica), câmeras RTSP/RTMP/HTTP cadastradas no go2rtc escolhido (`PUT /api/streams`), câmeras RTSP abertas direto na TV pelo ExoPlayer (sem go2rtc; RTMP precisa do go2rtc), ordem, apelidos, ocultar e grade de 2 a 4 colunas. A configuração é um JSON (`/api/cfg`, com o token) guardado na TV. Na página web do QR (MENU), selecione o servidor para editar seu endereço e os apelidos das respectivas câmeras. Grade com snapshots (`/api/frame.jpeg`), tela cheia em HLS via ExoPlayer/media3 1.3.1 (`/api/stream.m3u8`, libs em `apps/lib/media3/`) com queda automática para "modo compatível" (snapshots a ~5 fps) se o vídeo não iniciar em 8 s ou der erro; OK alterna os modos, ◀ ▶ trocam de câmera, Voltar fecha. Lista de câmeras vem de `/api/streams`. Porta automática a partir de 8950.
 Teste sem câmeras reais: go2rtc com fontes `ffmpeg:virtual?video=testsrc2|smptebars|mandelbrot` (config usada: 3 streams h264 1280x720). No emulador Android 7.1 o HLS do go2rtc não tocava no VideoView nativo (fMP4); com ExoPlayer toca no stick real (decoder MTK AVC por hardware).
 
 ## Backup criptografado
 Couchkit → Início → Backup e restauração. Guarda TVs e tokens, nomes, painéis, chave ADB e as configurações do HomeCam e do FireHome lidas de cada TV ligada, num arquivo `.ckbk`: AES-256-GCM com chave derivada da senha (PBKDF2-SHA256, 300 mil rodadas, sal e nonce novos a cada backup). Sem a senha não há recuperação. Restaurar traz os dados de volta ao celular e reenvia as configurações às TVs que estiverem ligadas.
 
-## Próximos apps (adiado)
-Ver `PLANO.md`: HomeDeck (ar condicionado Midea + tomadas inteligentes) e app companion Android/iOS.
+## HomeDeck (adiado)
+O HomeDeck (ar condicionado Midea + tomadas inteligentes) depende de acesso à rede IoT e da identificação das tomadas. O companion já está implementado; a validação em iPhone físico continua pendente. Ver `PLANO.md`.
 
 ## Como compilar
 ```

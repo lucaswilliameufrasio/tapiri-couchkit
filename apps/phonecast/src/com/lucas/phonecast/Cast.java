@@ -68,6 +68,8 @@ final class Cast {
         app.startActivity(i); last = title;
     }
 
+    private static final String SENT = "Pedido enviado. Se a mídia não aparecer, abra o PhoneCast na TV e envie de novo.";
+
     static CastServer.Resp route(String method, String path, Map<String, String> q, long len, InputStream body) throws Exception {
         if (path.equals("/")) return CastServer.Resp.html(asset("cast.html"));
         if (!path.startsWith("/api/")) return CastServer.Resp.text(404, "text/plain", "nao encontrado");
@@ -84,9 +86,9 @@ final class Cast {
             String u = q.get("url") == null ? "" : q.get("url").trim();
             if (!u.matches("(?i)https?://.+")) return ok(false, "link inválido");
             String k = kind(u);
-            if (!k.isEmpty()) { play(u, k, u.substring(u.lastIndexOf('/') + 1)); return ok(true, "tocando na TV"); }
+            if (!k.isEmpty()) { play(u, k, u.substring(u.lastIndexOf('/') + 1)); return ok(true, SENT); }
             Intent v = new Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            app.startActivity(v); last = u; return ok(true, "aberto na TV");
+            app.startActivity(v); last = u; return ok(true, SENT);
         }
         if (path.equals("/api/upload") && method.equals("POST")) {
             String name = q.get("name") == null ? "midia" : q.get("name");
@@ -99,7 +101,7 @@ final class Cast {
             while (left > 0 && (n = body.read(b, 0, (int) Math.min(b.length, left))) > 0) { fo.write(b, 0, n); left -= n; }
             fo.close();
             if (left > 0) { out.delete(); return ok(false, "upload incompleto"); }
-            play(out.getAbsolutePath(), k, name); return ok(true, "tocando na TV");
+            play(out.getAbsolutePath(), k, name); return ok(true, SENT);
         }
         if (path.equals("/api/ctl")) {
             String c = q.get("cmd") == null ? "" : q.get("cmd");

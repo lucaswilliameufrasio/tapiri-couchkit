@@ -1,5 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
+
+import '../fake_adb.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -26,18 +27,12 @@ class _Bundle extends CachingAssetBundle {
 }
 
 void main() {
-  const port = 45557;
+  late int port;
   late Process fake;
   final log = StringBuffer();
 
   setUpAll(() async {
-    fake = await Process.start('python3', [
-      '-u',
-      '../tools/fake_adbd.py',
-      '$port',
-    ]);
-    fake.stdout.transform(utf8.decoder).listen(log.write);
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+    (fake, port) = await startFakeAdb(log);
   });
 
   tearDownAll(() => fake.kill());

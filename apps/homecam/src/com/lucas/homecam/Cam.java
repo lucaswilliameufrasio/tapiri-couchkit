@@ -128,6 +128,58 @@ final class Cam {
 
     static synchronized void setCfg(JSONObject in) { cfg = clean(in); prefs.edit().putString("cfg", cfg.toString()).apply(); }
 
+    private static synchronized CamServer.Resp editServer(String path, JSONObject edit) throws Exception {
+        JSONObject latest = new JSONObject(cfg().toString());
+        String id = edit.getString("server");
+        JSONArray servers = latest.getJSONArray("servers");
+        JSONObject selected = null;
+        for (int i = 0; i < servers.length(); i++) {
+            JSONObject item = servers.getJSONObject(i);
+            if (id.equals(item.getString("id"))) {
+                selected = item;
+                break;
+            }
+        }
+        if (path.equals("/api/server-url") && servers.length() == 0 && id.equals("s1")) {
+            selected = new JSONObject().put("id", id).put("name", "go2rtc");
+            servers.put(selected);
+        }
+        if (selected == null) {
+            return CamServer.Resp.json("{\"ok\":false,\"error\":\"Servidor removido. Reabra a página.\"}");
+        }
+        if (path.equals("/api/server-url")) {
+            String address = edit.getString("url").trim();
+            java.net.URI uri = new java.net.URI(address);
+            if (uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+                return CamServer.Resp.json("{\"ok\":false,\"error\":\"Endereço inválido.\"}");
+            }
+            selected.put("url", address);
+        } else {
+            String key = edit.getString("key");
+            if (!key.startsWith(id + "/") || key.length() > 120) {
+                return CamServer.Resp.json("{\"ok\":false,\"error\":\"Câmera inválida.\"}");
+            }
+            JSONArray cams = latest.getJSONArray("cams");
+            JSONObject entry = null;
+            for (int i = 0; i < cams.length(); i++) {
+                if (key.equals(cams.getJSONObject(i).getString("key"))) {
+                    entry = cams.getJSONObject(i);
+                    break;
+                }
+            }
+            if (entry == null) {
+                if (cams.length() >= 400) {
+                    return CamServer.Resp.json("{\"ok\":false,\"error\":\"Limite de câmeras atingido.\"}");
+                }
+                entry = new JSONObject().put("key", key);
+                cams.put(entry);
+            }
+            entry.put("name", edit.getString("name"));
+        }
+        setCfg(latest);
+        return CamServer.Resp.json("{\"ok\":true}");
+    }
+
     static Srv server(String id) {
         JSONArray s = cfg().optJSONArray("servers");
         for (int i = 0; s != null && i < s.length(); i++) if (s.optJSONObject(i).optString("id").equals(id)) return new Srv(s.optJSONObject(i));
@@ -193,6 +245,9 @@ final class Cam {
         if (path.equals("/")) return CamServer.Resp.html(asset("cam.html"));
         if (!path.startsWith("/api/")) return CamServer.Resp.text(404, "text/plain", "nao encontrado");
         if (!Pair.token().equals(q.get("k"))) return CamServer.Resp.text(403, "application/json", "{\"ok\":false,\"error\":\"token\"}");
+        if (method.equals("POST") && (path.equals("/api/server-url") || path.equals("/api/alias"))) {
+            return editServer(path, new JSONObject(new String(readBody(len, body), "UTF-8")));
+        }
         if (path.equals("/api/cfg")) {
             if (method.equals("POST")) setCfg(new JSONObject(new String(readBody(len, body), "UTF-8")));
             return CamServer.Resp.json(cfg().toString());
