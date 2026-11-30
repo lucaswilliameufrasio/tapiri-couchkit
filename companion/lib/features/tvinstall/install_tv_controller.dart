@@ -32,6 +32,7 @@ class InstallTvController extends ChangeNotifier {
   final sent = <String, double>{};
   final failures = <String, String>{};
   String? error;
+  String? lastHost;
 
   Future<void> load() async {
     apps = await _installer.available();
@@ -54,22 +55,27 @@ class InstallTvController extends ChangeNotifier {
       state == InstallState.waiting ||
       state == InstallState.running;
 
-  Future<void> install(String host) async {
-    if (busy || selected.isEmpty) {
+  Future<void> install(String host, {bool retryFailed = false}) async {
+    final address = host.trim();
+    final ids = retryFailed ? failures.keys.toSet() : selected.toSet();
+    if (busy || ids.isEmpty || (retryFailed && address != lastHost)) {
       return;
     }
-    steps.clear();
-    sent.clear();
+    if (!retryFailed) {
+      steps.clear();
+      sent.clear();
+    }
+    lastHost = address;
+    registered = 0;
     failures.clear();
     error = null;
     state = InstallState.connecting;
     notifyListeners();
     try {
-      final address = host.trim();
       final token = await _repository.tokenOf(address) ?? newToken();
       final chosen = [
         for (final app in apps)
-          if (selected.contains(app.id)) app,
+          if (ids.contains(app.id)) app,
       ];
       failures.addAll(
         await _installer.install(
@@ -84,6 +90,9 @@ class InstallTvController extends ChangeNotifier {
           onProgress: (app, step, {sent, detail}) {
             state = InstallState.running;
             steps[app.id] = step;
+            if (step == InstallStep.failed && detail != null) {
+              failures[app.id] = detail;
+            }
             if (sent != null) {
               this.sent[app.id] = sent;
             }
@@ -94,6 +103,11 @@ class InstallTvController extends ChangeNotifier {
       registered = await _repository.adopt(address, token);
       state = InstallState.finished;
     } on AppException catch (e) {
+      for (final id in ids) {
+        if (steps[id] != InstallStep.done) {
+          failures.putIfAbsent(id, () => e.message);
+        }
+      }
       error = e.message;
       state = InstallState.idle;
     }

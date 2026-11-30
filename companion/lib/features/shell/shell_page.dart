@@ -74,28 +74,33 @@ class _ShellPageState extends State<ShellPage> {
         return;
       }
       final injector = context.read<Injector>();
-      final kind = image == null ? AppKind.phonebro : AppKind.phonecast;
-      final endpoints = await injector.get<TvRepository>().load();
+      final repository = injector.get<TvRepository>();
+      final endpoints = await repository.load();
+      final names = await repository.loadNames();
       if (!mounted) {
         return;
       }
-      final choices = endpoints.where((e) => e.kind == kind);
+      final choices = endpoints.where(
+        (e) =>
+            e.kind == AppKind.phonecast ||
+            (image == null && e.kind == AppKind.phonebro),
+      );
       if (choices.isEmpty) {
         showMessage(
           context,
-          'Pareie o ${kind.label} com uma TV antes de compartilhar.',
+          'Pareie o PhoneCast com uma TV antes de compartilhar.',
         );
         return;
       }
       final target = await showDialog<TvEndpoint>(
         context: context,
         builder: (context) => SimpleDialog(
-          title: Text('Enviar para ${kind.label}'),
+          title: const Text('Enviar para a TV'),
           children: [
             for (final e in choices)
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(context, e),
-                child: Text(e.host),
+                child: Text('${names[e.host] ?? e.host} · ${e.kind.label}'),
               ),
           ],
         ),
@@ -109,6 +114,8 @@ class _ShellPageState extends State<ShellPage> {
         message = await services
             .cast(target)
             .sendFile(image, mimeType: item['type']);
+      } else if (target.kind == AppKind.phonecast) {
+        message = await services.cast(target).sendLink(url.toString());
       } else {
         await services.phonebro(target).navigate(url.toString());
       }

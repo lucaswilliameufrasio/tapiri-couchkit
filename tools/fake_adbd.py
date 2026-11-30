@@ -132,7 +132,7 @@ def reply(service):
     """Respostas que o app espera do pm; o resto é eco."""
     if service.startswith("shell:pm list packages "):
         return "package:" + service.split()[-1] + "\n"
-    if service.startswith("shell:pm install"):
+    if service.startswith(("shell:pm install", "shell:pm uninstall -k ")):
         return "Success\n"
     if service.startswith("shell:am broadcast"):
         return "Broadcasting: Intent\nBroadcast completed: result=0\n"

@@ -6,7 +6,7 @@ Apps e ferramentas para controlar a TV do sofá: launcher, navegador controlado 
 
 - `firetv/apply.sh preview` mostra pacotes ativos, desativados e ausentes. `disable` aplica o debloat e as animações 0.5x; `enable` restaura o estado anterior salvo neste PC, por número de série da TV, em `${XDG_STATE_HOME:-~/.local/state}/couchkit/`. Sem registro (inclusive de versões antigas), não altera a TV.
 - `apps/build.sh phonebro|firehome` — compila sem Gradle (aapt2+javac+d8+apksigner) → `apps/out/*.apk`.
-- **PhoneBro**: navegador WebView; servidor HTTP na porta 8765, QR code na tela inicial (MENU mostra o QR). Cursor com D-pad, touchpad/teclado/URL/favoritos pelo celular.
+- **PhoneBro**: navegador WebView; use a porta informada no QR da tela inicial (MENU mostra o QR). Cursor com D-pad, touchpad/teclado/URL/favoritos pelo celular.
 - **FireHome**: launcher próprio; abre no boot (+12s). Home do controle continua indo para o launcher da Amazon (pacote protegido, sem root). Totalmente personalizável pelo celular (ver seção abaixo).
 - `firetv/install-app.sh app.apk` — instala/atualiza apps de fora da loja **mantendo o ícone** no launcher oficial (ver abaixo).
 - `firetv/rollback-launcher.sh` — reativa o launcher Amazon (caso necessário).
@@ -43,7 +43,7 @@ Requer Android SDK (build-tools 36, android-34) e JDK. A keystore de debug é ge
 
 1. No PC: `python3 tools/dist.py --build --tv` (compila, embute os APKs da TV no Couchkit e mostra o endereço e o QR).
 2. No celular, abra o QR e instale o Couchkit.
-3. Na TV, o **único** passo manual: ligar a Depuração ADB (Opções do desenvolvedor).
+3. Com o controle da TV, ligue a Depuração ADB (Opções do desenvolvedor). Mantenha o controle por perto para aprovar a primeira conexão.
 4. No Couchkit: **Configurar a TV pelo celular**, informe o IP e aprove "Sempre permitir" na TV uma vez. O celular instala os 6 apps, define o token pelo ADB (broadcast ao StickHub com a permissão `DUMP`, que só o shell tem), abre cada app e cadastra a TV. Não há QR nem app prévio na TV.
 
 O caminho antigo (Downloader na TV + QR do StickHub) continua valendo para quem não quer usar ADB.

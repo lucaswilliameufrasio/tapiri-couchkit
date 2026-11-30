@@ -180,9 +180,6 @@ class TvInstaller {
     onProgress(app, InstallStep.installing);
     try {
       final listed = await connection.shell('pm list packages ${app.pkg}');
-      if (listed.split('\n').contains('package:${app.pkg}')) {
-        await connection.shell('pm uninstall -k ${app.pkg}');
-      }
       // a Fire OS otimiza o app na instalacao: apps grandes passam de 1 min
       final result = await connection.shell(
         'pm install -r $remote',
@@ -190,6 +187,15 @@ class TvInstaller {
       );
       if (!result.contains('Success')) {
         throw AdbException('${app.label}: ${result.split('\n').last}');
+      }
+      if (listed.split('\n').contains('package:${app.pkg}')) {
+        final refreshed = await connection.shell(
+          'pm uninstall -k ${app.pkg} && pm install -r $remote',
+          timeout: const Duration(minutes: 5),
+        );
+        if (!refreshed.trimRight().endsWith('Success')) {
+          throw AdbException('${app.label}: não foi possível recriar o ícone.');
+        }
       }
     } on AdbException {
       rethrow;

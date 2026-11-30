@@ -140,6 +140,21 @@ class HomeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<List<String>> diagnoseApps(String host) async {
+    final apps = List.of(byHost[host] ?? <TvEndpoint>[]);
+    final results = <String>[];
+    for (final app in apps) {
+      await _check(app);
+      final status = switch (presence[app.id]) {
+        Presence.online => 'conectado',
+        Presence.denied => 'token recusado; leia o QR novamente',
+        _ => 'não encontrado; abra o app na TV e confira o QR',
+      };
+      results.add('${app.kind.label}: $status.');
+    }
+    return results;
+  }
+
   void _replace(TvEndpoint moved) {
     final next = <TvEndpoint>[];
     for (final item in endpoints) {

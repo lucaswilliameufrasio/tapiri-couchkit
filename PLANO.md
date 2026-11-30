@@ -5,6 +5,7 @@ Status: **adiado**. Retomar quando o usuário conectar as tomadas e liberar o ac
 Para o primeiro marco já há um teste local: `uv run tools/midea_probe.py IP_DO_AR --id ID_NUMERICO` consulta o aparelho sem alterar o ajuste. Para V3, forneça token e chave no ambiente local (`MIDEA_TOKEN` e `MIDEA_KEY`). Com a rede liberada, repita com `--temperature 24` (ou outra temperatura desejada e diferente da atual): o comando só informa sucesso após uma nova leitura do aparelho. A integração e a validação em hardware continuam pendentes.
 
 ## Contexto levantado
+- Para testar o comportamento do cliente sem rede IoT: `uv run --with 'msmart-ng==2026.11.1' python -m unittest discover -s tools -p test_midea_probe.py`. Isso verifica que a consulta não envia ajustes e que uma leitura divergente após o comando não é tratada como sucesso; não confirma o protocolo no aparelho real.
 - **Ar condicionado:** Midea/Springer Midea AI EcoMaster 18.000 BTU Inverter (modelos 42/38EZVQA18M5 quente/frio, 38EZVCA18M5 só frio). Tem Wi-Fi e usa o app SmartHome; a ficha lista compatibilidade com Alexa.
   - Fontes: https://www.midea.com.br/ar-condicionado-split-18000-btu-inverter-ai-ecomaster-preto-grafite-q-f-midea/p e https://www.buscape.com.br/ar-condicionado/ar-condicionado-split-hi-wall-springer-midea-ai-ecomaster-18000-btus-quente-frio-inverter-42ezvqa18m5-38ezvqa18m5 (a confirmar no manual: código exato do modelo e nome do app).
 - **Alexa:** não tem API local; fica como controle de voz. Os aparelhos reais são controlados pelos drivers.

@@ -8,6 +8,7 @@ import 'package:couchkit_remote/core/ui/widgets.dart';
 import 'package:couchkit_remote/data/models/tv_endpoint.dart';
 import 'package:couchkit_remote/data/services/hub_service.dart';
 import 'package:couchkit_remote/data/tv_installer.dart';
+import 'package:couchkit_remote/data/tv_adb.dart';
 import 'package:couchkit_remote/features/home/home_controller.dart';
 import 'package:couchkit_remote/features/hub/install_flow.dart';
 
@@ -25,6 +26,66 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   DeviceInfo? _info;
   double? _progress;
+  bool _testing = false;
+
+  Future<void> _diagnose() async {
+    final home = context.read<HomeController>();
+    final host = home.currentHost;
+    if (_testing || host == null) return;
+    final adb = context.read<Injector>().get<TvAdb>();
+    final name = home.nameOf(host);
+    setState(() => _testing = true);
+    try {
+      final lines = await home.diagnoseApps(host);
+      var waiting = false;
+      try {
+        final connection = await adb.open(
+          host,
+          onWaitingApproval: () {
+            waiting = true;
+            if (mounted) {
+              showMessage(context, '$name: aprove a chave ADB na TV.');
+            }
+          },
+        );
+        await connection.close();
+        lines.add('ADB autorizado.');
+      } on Exception {
+        if (waiting) {
+          lines.add('ADB sem autorização. Aprove a chave do celular na TV.');
+        } else if (home.byHost[host]?.any(
+              (e) =>
+                  home.presence[e.id] == Presence.online ||
+                  home.presence[e.id] == Presence.denied,
+            ) ??
+            false) {
+          lines.add(
+            'TV acessível; ADB indisponível. Confira a depuração na TV.',
+          );
+        } else {
+          lines.add(
+            'Nenhum serviço respondeu. Confira se a TV está ligada e no mesmo Wi-Fi.',
+          );
+        }
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Conexão · $name'),
+          content: SingleChildScrollView(child: Text(lines.join('\n'))),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Fechar'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
 
   @override
   void initState() {
@@ -166,6 +227,15 @@ class _HomeTabState extends State<HomeTab> {
                     onPair: () => router.push<void>(context, '/add'),
                   ),
                   const SectionTitle('Atalhos'),
+                  OutlinedButton.icon(
+                    onPressed: _testing
+                        ? null
+                        : () => guarded(context, _diagnose),
+                    icon: const Icon(Icons.network_check),
+                    label: Text(
+                      _testing ? 'Testando conexão…' : 'Testar conexão',
+                    ),
+                  ),
                   _Shortcuts(
                     enabled: widget.hub != null && _progress == null,
                     onClean: _clean,

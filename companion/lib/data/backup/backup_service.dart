@@ -53,7 +53,10 @@ class BackupService {
   final TvServiceFactory _services;
   final BackupCrypto crypto;
 
-  Future<Uint8List> export(String password) async {
+  Future<Uint8List> export(
+    String password, {
+    void Function(List<String>)? onCoverage,
+  }) async {
     final endpoints = await _tvs.load();
     final homecam = <String, Object>{};
     final firehome = <String, Object>{};
@@ -69,11 +72,32 @@ class BackupService {
             firehome[e.host] = await _services.firehome(e).config();
           }),
     ]);
+    final names = await _tvs.loadNames();
+    final hosts = endpoints.map((e) => e.host).toSet();
+    final coverage = <String>[];
+    for (final host in hosts) {
+      final parts = ['${names[host] ?? host}: cadastro incluído'];
+      for (final endpoint in endpoints.where((e) => e.host == host)) {
+        final configs = switch (endpoint.kind) {
+          AppKind.homecam => homecam,
+          AppKind.firehome => firehome,
+          _ => null,
+        };
+        if (configs != null) {
+          final status = configs.containsKey(host)
+              ? 'incluído'
+              : 'não foi possível copiar';
+          parts.add('${endpoint.kind.label}: $status');
+        }
+      }
+      coverage.add(parts.join('; '));
+    }
+    onCoverage?.call(coverage);
     final payload = {
       'v': 1,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'endpoints': [for (final e in endpoints) e.toJson()],
-      'tvNames': await _tvs.loadNames(),
+      'tvNames': names,
       'selectedHost': await _tvs.selectedHost(),
       'panels': [for (final p in await _panels.load()) p.toJson()],
       'adbKey': await _store.read(_adbKey),
@@ -88,47 +112,83 @@ class BackupService {
   }
 
   Future<RestoreReport> restore(Uint8List file, String password) async {
+    return restorePayload(await open(file, password));
+  }
+
+  Future<Map<String, dynamic>> open(Uint8List file, String password) async {
     final plain = await crypto.decrypt(file, password);
-    final Map<String, dynamic> payload;
     try {
-      payload = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+      return jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
     } on Object {
       throw const BackupException('O conteúdo do backup está ilegível.');
     }
+  }
 
+  Map<String, String> choices(Map<String, dynamic> payload) {
+    final options = <String, String>{};
+    final names = payload['tvNames'];
+    for (final item in _list(payload['endpoints'])) {
+      final e = TvEndpoint.tryFromJson(item);
+      if (e == null) continue;
+      final name = names is Map ? names[e.host] ?? e.host : e.host;
+      options['tv@${e.host}'] = '$name · cadastro';
+      final configs = payload[e.kind.name];
+      if (configs is Map && configs.containsKey(e.host)) {
+        options[e.id] = '$name · ${e.kind.label}';
+      }
+    }
+    if (_list(payload['panels']).isNotEmpty) options['panels'] = 'Painéis';
+    if (payload['adbKey'] != null || payload['atvIdentity'] != null) {
+      options['keys'] = 'Chaves dos controles';
+    }
+    return options;
+  }
+
+  Future<RestoreReport> restorePayload(
+    Map<String, dynamic> payload, {
+    Set<String>? only,
+  }) async {
+    bool includes(String id) => only == null || only.contains(id);
+    final existing = await _tvs.load();
     final endpoints = <TvEndpoint>[];
     for (final item in _list(payload['endpoints'])) {
       final endpoint = TvEndpoint.tryFromJson(item);
-      if (endpoint != null) {
+      if (endpoint != null &&
+          (includes('tv@${endpoint.host}') || includes(endpoint.id))) {
         endpoints.add(endpoint);
-        await _tvs.save(endpoint);
+        if (includes('tv@${endpoint.host}') ||
+            !existing.any((e) => e.id == endpoint.id)) {
+          await _tvs.save(endpoint);
+        }
       }
     }
     final names = payload['tvNames'];
     if (names is Map) {
       for (final entry in names.entries) {
-        await _tvs.renameHost('${entry.key}', '${entry.value}');
+        if (includes('tv@${entry.key}')) {
+          await _tvs.renameHost('${entry.key}', '${entry.value}');
+        }
       }
     }
     final selected = payload['selectedHost'];
-    if (selected is String && selected.isNotEmpty) {
+    if (only == null && selected is String && selected.isNotEmpty) {
       await _tvs.selectHost(selected);
     }
     var panels = 0;
     for (final item in _list(payload['panels'])) {
       final panel = Panel.tryFromJson(item);
-      if (panel != null) {
+      if (includes('panels') && panel != null) {
         await _panels.save(panel);
         panels++;
       }
     }
     final key = payload['adbKey'];
-    final hasKey = key is String && key.isNotEmpty;
+    final hasKey = includes('keys') && key is String && key.isNotEmpty;
     if (hasKey) {
       await _store.write(_adbKey, key);
     }
     final atv = payload['atvIdentity'];
-    if (atv is String && atv.isNotEmpty) {
+    if (includes('keys') && atv is String && atv.isNotEmpty) {
       await _store.write(_atvKey, atv);
     }
 
@@ -138,12 +198,13 @@ class BackupService {
       if (configs is Map<String, dynamic>) {
         pending[kind.name] = {
           ...?pending[kind.name] as Map<String, dynamic>?,
-          ...configs,
+          for (final entry in configs.entries)
+            if (includes('${kind.name}@${entry.key}')) entry.key: entry.value,
         };
       }
     }
     await _store.write('restore_pending', jsonEncode(pending));
-    final result = await retryPending();
+    final result = await retryPending(only: only);
     return RestoreReport(
       tvs: endpoints.map((e) => e.host).toSet().length,
       panels: panels,
@@ -166,7 +227,9 @@ class BackupService {
     ];
   }
 
-  Future<({List<String> pushed, List<String> failed})> retryPending() async {
+  Future<({List<String> pushed, List<String> failed})> retryPending({
+    Set<String>? only,
+  }) async {
     final payload = await _pending();
     final endpoints = await _tvs.load();
     final pushed = <String>[];
@@ -183,6 +246,7 @@ class BackupService {
       }
       for (final entry in configs.entries.toList()) {
         final host = '${entry.key}';
+        if (only != null && !only.contains('${kind.name}@$host')) continue;
         final value = entry.value;
         TvEndpoint? endpoint;
         for (final e in endpoints) {

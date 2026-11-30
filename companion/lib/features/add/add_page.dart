@@ -83,8 +83,8 @@ class _AddPageState extends State<AddPage> {
         leading: const Icon(Icons.usb),
         title: const Text('Configurar a TV pelo celular (ADB)'),
         subtitle: const Text(
-          'Instala os apps e cadastra a TV sem QR. Só precisa ligar a '
-          'Depuração ADB.',
+          'Instala os apps e cadastra a TV sem QR. Ligue a Depuração ADB '
+          'e aprove a primeira conexão na TV.',
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () {

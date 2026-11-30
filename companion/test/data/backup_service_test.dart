@@ -147,11 +147,48 @@ void main() {
         token: 'a1b2c3d4',
       ),
     );
-    final file = await build(a).export('senha-de-teste');
+    final coverage = <String>[];
+    final file = await build(a)
+        .export('senha-de-teste', onCoverage: coverage.addAll);
+    expect(coverage.single, contains('HomeCam: não foi possível copiar'));
     final report = await build(MemoryStore()).restore(file, 'senha-de-teste');
     expect(report.tvs, 1);
     expect(report.pushed, isEmpty);
   });
+
+  test(
+    'restaurar só FireHome preserva chaves, painéis e outras pendências',
+    () async {
+      final store = MemoryStore();
+      await store.write('adb_key', 'existente');
+      await store.write('restore_pending', '{"homecam":{"outra-tv":{}}}');
+      final endpoint = TvEndpoint(
+        kind: AppKind.firehome,
+        host: '127.0.0.6',
+        port: fire.server.port,
+        token: 'teste',
+      );
+      final service = build(store);
+      final payload = {
+        'endpoints': [endpoint.toJson()],
+        'adbKey': 'do-arquivo',
+        'panels': [
+          const Panel(id: 'a', name: 'A', url: 'https://example.test').toJson(),
+        ],
+        'firehome': {
+          endpoint.host: {'rows': 4},
+        },
+      };
+      expect(service.choices(payload).keys, contains(endpoint.id));
+      final report = await service.restorePayload(payload, only: {endpoint.id});
+      expect(report.pushed, ['FireHome · ${endpoint.host}']);
+      expect(report.failed, isEmpty);
+      expect(fire.config['rows'], 4);
+      expect(await store.read('adb_key'), 'existente');
+      expect(await PanelsRepository(store).load(), isEmpty);
+      expect(await service.pendingNames(), ['homecam · outra-tv']);
+    },
+  );
 
   test('reenvia pendência após reiniciar o serviço e recuperar a TV', () async {
     final store = MemoryStore();

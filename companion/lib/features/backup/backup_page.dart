@@ -26,6 +26,7 @@ class BackupPage extends StatefulWidget {
 class _BackupPageState extends State<BackupPage> {
   bool _busy = false;
   RestoreReport? _report;
+  List<String> _coverage = [];
   late Future<List<String>> _pending = widget.service.pendingNames();
 
   Future<void> _retry() async {
@@ -59,29 +60,69 @@ class _BackupPageState extends State<BackupPage> {
       return;
     }
     setState(() => _busy = true);
-    final file = await guarded(context, () => widget.service.export(password));
+    List<String> coverage = [];
+    final file = await guarded(
+      context,
+      () => widget.service.export(
+        password,
+        onCoverage: (items) => coverage = items,
+      ),
+    );
     if (!mounted) {
       return;
     }
-    setState(() => _busy = false);
     if (file == null) {
+      setState(() => _busy = false);
       return;
+    }
+    if (coverage.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Conteúdo do backup'),
+          content: SingleChildScrollView(child: Text(coverage.join('\n\n'))),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Salvar arquivo'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (confirmed != true) {
+        setState(() => _busy = false);
+        return;
+      }
     }
     final now = DateTime.now();
     final stamp =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
-    final saved = await FilePicker.saveFile(
-      fileName: 'couchkit-backup-$stamp.ckbk',
-      bytes: file,
+    final saved = await guarded(
+      context,
+      () => FilePicker.saveFile(
+        fileName: 'couchkit-backup-$stamp.ckbk',
+        bytes: file,
+      ),
     );
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        if (saved != null) _coverage = coverage;
+      });
+    }
     if (mounted && saved != null) {
       showMessage(context, 'Backup salvo. Guarde a senha: sem ela não abre.');
     }
   }
 
   Future<void> _restore() async {
-    final picked = await FilePicker.pickFile();
+    final picked = await guarded(context, () => FilePicker.pickFile());
     final path = picked?.path;
     if (path == null || !mounted) {
       return;
@@ -108,10 +149,59 @@ class _BackupPageState extends State<BackupPage> {
       _busy = true;
       _report = null;
     });
-    final report = await guarded(
-      context,
-      () => widget.service.restore(bytes, password),
-    );
+    final report = await guarded(context, () async {
+      final payload = await widget.service.open(bytes, password);
+      if (!mounted) return null;
+      final options = widget.service.choices(payload);
+      final selected = options.keys.toSet();
+      final mode = await showDialog<String>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('O que restaurar?'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final option in options.entries)
+                    CheckboxListTile(
+                      title: Text(option.value),
+                      value: selected.contains(option.key),
+                      onChanged: (value) => update(() {
+                        if (value == true) {
+                          selected.add(option.key);
+                        } else {
+                          selected.remove(option.key);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(
+                        context,
+                        selected.length == options.length ? 'all' : 'some',
+                      ),
+                child: const Text('Restaurar'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (mode == null) return null;
+      return widget.service.restorePayload(
+        payload,
+        only: mode == 'all' ? null : selected,
+      );
+    });
     if (!mounted) {
       return;
     }
@@ -160,6 +250,7 @@ class _BackupPageState extends State<BackupPage> {
               ),
             ),
           ),
+          for (final line in _coverage) ListTile(title: Text(line)),
           const SectionTitle('Restaurar'),
           Card(
             child: Padding(

@@ -48,6 +48,7 @@ class _InstallTvPageState extends State<InstallTvPage> {
       return;
     }
     setState(() {});
+    if (!_controller.paired) _reloaded = false;
     if (_controller.paired && !_reloaded) {
       _reloaded = true;
       context.read<HomeController>().load();
@@ -74,7 +75,8 @@ class _InstallTvPageState extends State<InstallTvPage> {
         children: [
           Text(
             'Na TV: Configurações → Meu Fire TV → Opções do desenvolvedor → '
-            'Depuração ADB (ligada). É o único passo manual: o Couchkit instala '
+            'Depuração ADB (ligada). Na primeira conexão, aprove a chave '
+            'do celular com o controle da TV. O Couchkit instala '
             'os apps e cadastra a TV sozinho, sem QR. Celular e TV na mesma rede.',
             style: TextStyle(color: scheme.onSurfaceVariant),
           ),
@@ -82,6 +84,7 @@ class _InstallTvPageState extends State<InstallTvPage> {
           TextField(
             controller: _host,
             enabled: !controller.busy,
+            onChanged: (_) => setState(() {}),
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
               labelText: 'Endereço da TV (IP)',
@@ -112,6 +115,14 @@ class _InstallTvPageState extends State<InstallTvPage> {
               ),
           const SizedBox(height: 12),
           _StatusCard(controller: controller),
+          if (!controller.busy &&
+              controller.failures.isNotEmpty &&
+              controller.lastHost == _host.text.trim())
+            OutlinedButton(
+              onPressed: () =>
+                  controller.install(_host.text, retryFailed: true),
+              child: const Text('Tentar novamente só os apps que falharam'),
+            ),
           const SizedBox(height: 12),
           FilledButton.icon(
             icon: const Icon(Icons.download),

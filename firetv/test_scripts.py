@@ -62,14 +62,15 @@ esac
         self.assertNotIn("disabled", self.log.read_text())
         self.assertIn("window_animation_scale 0.75", self.log.read_text())
 
-    def test_install_failure_after_uninstall(self):
+    def test_rejected_update_preserves_installed_package(self):
         aapt = self.root / "build-tools/36/aapt2"
         aapt.parent.mkdir(parents=True)
         aapt.write_text("#!/bin/sh\necho active\n")
         aapt.chmod(0o755)
         result = self.invoke("install-app.sh", "app.apk")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("pm uninstall -k active", self.log.read_text())
+        self.assertIn("install -r app.apk", self.log.read_text())
+        self.assertNotIn("uninstall", self.log.read_text())
         self.assertIn("Falha ao instalar active", result.stderr)
 
 
